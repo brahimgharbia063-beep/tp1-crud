@@ -1,0 +1,58 @@
+services:
+  frontend:
+    build: ./frontend
+    container_name: tp1-frontend
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_PROXY_TARGET: http://backend:3001
+    depends_on:
+      - backend
+    networks:
+      - tp1-network
+
+  backend:
+    build: ./backend
+    container_name: tp1-backend
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: 3001
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: tp1crud
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - tp1-network
+
+  db:
+    image: postgres:17-alpine
+    container_name: tp1-database
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: tp1crud
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d tp1crud"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - tp1-network
+
+volumes:
+  postgres_data:
+
+networks:
+  tp1-network:
+    driver: bridge

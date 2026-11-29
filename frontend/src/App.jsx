@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import "./App.css";
 
-const API = "http://localhost:3001/api/products";
+const API = "/api/products";
 
 const emptyForm = {
   name: "",
