@@ -1,3 +1,4 @@
+
 services:
   frontend:
     build: ./frontend
@@ -50,8 +51,35 @@ services:
     networks:
       - tp1-network
 
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: tp1-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      - backend
+    networks:
+      - tp1-network
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: tp1-grafana
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - tp1-network
+
 volumes:
   postgres_data:
+  prometheus_data:
+  grafana_data:
 
 networks:
   tp1-network:

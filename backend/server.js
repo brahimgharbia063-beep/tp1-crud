@@ -1,19 +1,76 @@
 
+
 const express = require("express");
 const cors = require("cors");
 const pool = require("./db");
+const client = require("prom-client");
 
 const app = express();
+
+// Prometheus configuration
+const register = new client.Registry();
+
+client.collectDefaultMetrics({
+  register,
+  prefix: "crud_",
+});
+
+const httpRequestsTotal = new client.Counter({
+  name: "crud_http_requests_total",
+  help: "Total number of HTTP requests",
+  labelNames: ["method", "route", "status_code"],
+  registers: [register],
+});
+
+const httpRequestDuration = new client.Histogram({
+  name: "crud_http_request_duration_seconds",
+  help: "HTTP request duration in seconds",
+  labelNames: ["method", "route"],
+  registers: [register],
+  buckets: [0.1, 0.3, 0.5, 1, 2, 5],
+});
 
 app.use(cors());
 app.use(express.json());
 
-// Vérifier le fonctionnement du backend
+// Collect HTTP request metrics
+app.use((req, res, next) => {
+  if (req.path === "/metrics") return next();
+
+  const start = process.hrtime();
+
+  res.on("finish", () => {
+    const duration = process.hrtime(start);
+    const seconds = duration[0] + duration[1] / 1e9;
+    const route = req.route?.path || "unmatched";
+
+    httpRequestsTotal.inc({
+      method: req.method,
+      route,
+      status_code: String(res.statusCode),
+    });
+
+    httpRequestDuration.observe(
+      { method: req.method, route },
+      seconds
+    );
+  });
+
+  next();
+});
+
+// Prometheus metrics endpoint
+app.get("/metrics", async (req, res) => {
+  res.set("Content-Type", register.contentType);
+  res.end(await register.metrics());
+});
+
+// Health endpoint
 app.get("/", (req, res) => {
   res.send("CRUD API is running!");
 });
 
-// 1. Afficher tous les produits
+// 1. Display all products
 app.get("/api/products", async (req, res) => {
   try {
     const result = await pool.query(
@@ -25,7 +82,7 @@ app.get("/api/products", async (req, res) => {
   }
 });
 
-// 2. Consulter un produit
+// 2. Get one product
 app.get("/api/products/:id", async (req, res) => {
   try {
     const result = await pool.query(
@@ -43,7 +100,7 @@ app.get("/api/products/:id", async (req, res) => {
   }
 });
 
-// 3. Ajouter un produit
+// 3. Add a product
 app.post("/api/products", async (req, res) => {
   const { name, description, price, quantity } = req.body;
 
@@ -72,7 +129,7 @@ app.post("/api/products", async (req, res) => {
   }
 });
 
-// 4. Modifier un produit
+// 4. Update a product
 app.put("/api/products/:id", async (req, res) => {
   const { name, description, price, quantity } = req.body;
 
@@ -106,7 +163,7 @@ app.put("/api/products/:id", async (req, res) => {
   }
 });
 
-// 5. Supprimer un produit
+// 5. Delete a product
 app.delete("/api/products/:id", async (req, res) => {
   try {
     const result = await pool.query(
@@ -124,6 +181,7 @@ app.delete("/api/products/:id", async (req, res) => {
   }
 });
 
+// Start backend
 const PORT = process.env.PORT || 3001;
 
 app.listen(PORT, "0.0.0.0", () => {
